@@ -83,7 +83,7 @@ export function catSVG(who, variant = 'normal') {
 
 export function hearts(hp, shield, maxHp = 30) {
   const pct = Math.max(0, Math.min(100, hp / maxHp * 100));
-  return `<div class="lifebar"><div class="lifefill" style="width:${pct}%"></div>
+  return `<div class="lifebar"><div class="lifefill${hp > 0 && hp <= 8 ? ' low' : ''}" style="width:${pct}%"></div>
     <span class="lifenum">♥ ${Math.max(0, hp)} / ${maxHp}</span>${shield > 0 ? `<span class="shieldnum">SHIELD ${shield}</span>` : ''}</div>`;
 }
 
@@ -103,5 +103,5 @@ export function energyOrbs(energy, cap) {
   let out = '';
   for (let i = 0; i < Math.max(cap, energy); i++)
     out += `<i class="orb${i < energy ? ' on' : ''}"></i>`;
-  return `<span class="orbs" title="Energy">${out}</span><b class="energynum">${energy}</b>`;
+  return `<span class="energy-label">ENERGY</span><span class="orbs" title="Energy — spend it to play cards">${out}</span><b class="energynum">${energy}</b>`;
 }

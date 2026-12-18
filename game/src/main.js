@@ -133,7 +133,7 @@ function newGame(opponent = selectedOpponent, { inLadder = false } = {}) {
   } else {
     log(`The lanterns are lit. ${opponent.name} (${opponent.difficulty}) deals the first hand.`);
   }
-  log('Your turn — click a glowing card, press 1–5, or Swap hand (S) once.');
+  log('Your turn — click a glowing card, press 1–8, or Swap hand (S) once.');
 }
 function startLadder() {
   ladder = { stage: 0, playerHp: 30, bonus: [] };
@@ -405,6 +405,7 @@ function endGame(winner) {
 }
 
 // --- rendering the whole table ---
+let bannerTurn = null; // flash the turn banner only when the turn actually flips
 function render(animateLast = false) {
   $('foe-cat').innerHTML = catSVG('foe', S.opponent.id);
   $('player-cat').innerHTML = catSVG('player');
@@ -436,6 +437,11 @@ function render(animateLast = false) {
   const fatigueTag = S.round >= FATIGUE_START
     ? ` · ☾ Fatigue −${S.round - FATIGUE_START + 2} next round`
     : S.round >= FATIGUE_START - 2 ? ` · ☾ Fatigue from round ${FATIGUE_START}` : '';
+  if (bannerTurn !== null && bannerTurn !== S.turn && !S.over) {
+    const b = $('turnbanner');
+    b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
+  }
+  bannerTurn = S.turn;
   $('turnbanner').textContent = S.over
     ? (S.mode === 'ladder' ? `🏮 Ladder ${S.ladderStage + 1}/3 · the duel is decided` : 'The duel is decided')
     : `${ladderTag}Round ${S.round} · ${S.turn === 'player' ? 'Your turn — play cards, then End Turn' : `${S.foe.name}'s turn…`}${fatigueTag}`;
@@ -450,9 +456,29 @@ function render(animateLast = false) {
   $('restart').textContent = S.mode === 'ladder' ? '↻ Restart ladder' : '↻ New duel';
   $('restart').title = S.mode === 'ladder' ? 'Restart the whole Tavern Ladder (R)' : 'New duel (R)';
   $('log').innerHTML = S.log.map(m => `<div>${m}</div>`).join('');
-  $('combo').textContent = S.player.playedThisTurn === 2 ? '◆ One more card = COMBO +2 damage!'
-    : S.player.playedThisTurn >= 3 ? '◆ Combo landed!' : '';
+  // Combo meter: always visible on your turn so the 3-card goal is obvious.
+  const played = S.player.playedThisTurn;
+  $('combo').textContent = !myTurn ? ''
+    : played >= 3 ? '◆◆◆ Combo landed! (+2 damage)'
+    : `◆`.repeat(played) + '◇'.repeat(3 - played) +
+      (played === 2 ? ' One more card = COMBO +2!' : ` Combo: play ${3 - played} more card${3 - played === 1 ? '' : 's'} this turn for +2 damage`);
   $('endturn').disabled = !myTurn;
+  // Pulse End Turn when nothing in hand is affordable — the obvious next move.
+  $('endturn').classList.toggle('pulse',
+    myTurn && !S.player.hand.some(c => c.cost <= S.player.energy));
+  // First-duel coach: one short instruction at a time, gone once you have a
+  // recorded result. Screenshot states stage a record, so it never photobombs.
+  const coach = $('coach');
+  const firstDuel = shownStats().wins + shownStats().losses === 0;
+  coach.textContent = !firstDuel || S.over ? ''
+    : S.busy || S.turn !== 'player' ? `☾ ${S.foe.name} is playing — watch her cards land on the table…`
+    : S.round === 1 && played === 0
+      ? '👆 Click a gold-glowing card to play it — or ⇄ Swap hand once if you dislike it'
+    : S.round === 1 && played < 3
+      ? 'Nice! Keep playing while you have energy — 3 cards in a turn = COMBO +2, then End Turn ⏎'
+    : S.round === 2 && played === 0
+      ? `Energy refilled and grew! Empty ${S.foe.name}'s ♥ first — shield blocks damage, healing keeps you alive`
+    : '';
   const swapBtn = $('swap');
   swapBtn.style.display = (S.canSwap && myTurn && S.round === 1) ? '' : 'none';
   document.querySelectorAll('#player-hand .card').forEach(el => {
@@ -484,8 +510,17 @@ let overlayMode = null; // 'title' | 'gallery' | 'end' | 'reward' | 'ladderEnd' 
 function showTitle() {
   overlayMode = 'title';
   overlay(`<div class="panel title-panel">
-    <h1>Lantern Tavern Duel</h1>
-    <h2>A moonlit card duel — one duel, or climb the whole Tavern Ladder</h2>
+    <h1>🏮 Lantern Tavern Duel</h1>
+    <p class="pitch">Outplay the tavern cats at cards: spend energy, chain a 3-card combo,
+       and <b>empty their ♥ before they empty yours</b>.</p>
+    <div class="howto">
+      <div class="step"><b><span class="n">1</span>Play glowing cards</b>
+        Click a gold-glowing card — its number is the energy it costs.</div>
+      <div class="step"><b><span class="n">2</span>Chain 3 for a combo</b>
+        The 3rd card you play in one turn deals +2 bonus damage.</div>
+      <div class="step"><b><span class="n">3</span>End Turn, they strike back</b>
+        Energy refills &amp; grows each round (3 → 8). Shield blocks damage.</div>
+    </div>
     <div class="opponents">${OPPONENTS.map((o, i) => `
       <button class="opponent${o.id === selectedOpponent.id ? ' selected' : ''}" data-opponent="${o.id}"
         aria-pressed="${o.id === selectedOpponent.id}">
@@ -495,25 +530,20 @@ function showTitle() {
         <div class="oblurb">${o.blurb}</div>
         <div class="okey">🏮 Ladder stage ${i + 1} · press ${i + 1}</div>
       </button>`).join('')}</div>
-    <p>You start at <b>♥ 30 life</b>; energy grows each round (3 → 8). Play <b>3 cards in one
-       turn</b> for a combo sting. <b>Burn</b> ticks at turn start, <b>chill</b> drains next
-       turn's energy, <b>cleanse</b> stops later burn ticks and refunds the chill. From
-       <b>round ${FATIGUE_START}</b>, <b>fatigue</b> bites both cats each round (1, 2, 3…,
-       ignoring shield) — no stalling.</p>
-    <p>🏮 <b>Tavern Ladder:</b> beat Pip → Madame Miso → General Ginger in one run. Life
-       carries over (recover <b>+${LADDER_HEAL} ♥</b> after each win, max 30) and each cleared
-       stage drafts <b>1 of 3 reward cards</b> into your deck. Lose once and the run ends.</p>
-    <div class="record">${recordLine()}</div>
-    ${achievementChips()}
+    <p class="goodtoknow">You start at <b>♥ 30</b> · <b>Burn</b> ticks each turn · <b>Chill</b> drains
+       energy · <b>Cleanse</b> cures both · from round ${FATIGUE_START} <b>fatigue</b> bites both
+       cats — no stalling.<br>
+       🏮 <b>Tavern Ladder:</b> beat all three cats in one run — life carries over
+       (+${LADDER_HEAL} ♥ per win), draft a reward card after each stage, lose once and it's over.</p>
+    ${shownStats().wins + shownStats().losses > 0
+      ? `<div class="record">${recordLine()}</div>${achievementChips()}` : ''}
     <div class="title-actions">
-      <button class="btn big" id="start">▶ &nbsp;Duel vs ${selectedOpponent.name}</button>
+      <button class="btn big pulse" id="start">▶ &nbsp;Play — Duel vs ${selectedOpponent.name}</button>
       <button class="btn big ladder-btn" id="start-ladder">🏮 &nbsp;Tavern Ladder</button>
-      <button class="btn ghost" id="gallery-btn">▦ Card gallery (${POOL.length})</button>
+      <button class="btn ghost" id="gallery-btn">▦ All ${POOL.length} cards</button>
     </div>
-    <div class="keys"><b>1–3</b> choose opponent · <b>←/→</b> browse · <b>Enter</b> duel ·
-      <b>L</b> Tavern Ladder · <b>G</b> gallery (also in duel)<br>
-      in duel: <b>1–8</b> play card · <b>S</b> swap hand · <b>Enter</b> end turn ·
-      <b>M</b> sound · <b>R</b> restart · <b>T</b> title</div>
+    <div class="keys">Pick a cat above, then <b>Enter</b> to duel · <b>L</b> ladder · <b>G</b> gallery ·
+      in duel: <b>1–8</b> play · <b>S</b> swap hand · <b>Enter</b> end turn · <b>R</b> restart · <b>T</b> title</div>
   </div>`);
   document.querySelectorAll('.opponent').forEach(el =>
     el.addEventListener('click', () => selectOpponent(el.dataset.opponent)));
@@ -828,12 +858,12 @@ function shotSetup() {
     // Freeze this turn's combat floaters for the camera, where live play
     // puts them: damage first, then the chill it came with.
     for (const [text, color, kind, left] of [
-      ['−2 ♥', '#ff7d8d', 'dmg', '140px'],
-      ['CHILL −2', '#9db8ff', 'status', '226px'],
+      ['−2 ♥', '#ff7d8d', 'dmg', '104px'],
+      ['CHILL −2', '#9db8ff', 'status', '196px'],
     ]) {
       const f = document.createElement('div');
       f.className = 'floater float-' + kind; f.textContent = text; f.style.color = color;
-      f.style.left = left; f.style.top = '82px'; f.style.animation = 'none'; f.style.opacity = '1';
+      f.style.left = left; f.style.top = '104px'; f.style.animation = 'none'; f.style.opacity = '1';
       $('foe-row').appendChild(f);
     }
     return;

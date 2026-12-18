@@ -1,17 +1,42 @@
-# Lantern Tavern Duel
+# 🏮 Lantern Tavern Duel
 
 [![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 [![rank](https://make.fun/badge/best-card-game-20261218-0000/WaterRainCat/lantern-tavern-duel/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 [![reward](https://make.fun/badge/best-card-game-20261218-0000/WaterRainCat/lantern-tavern-duel/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 
-A complete, original card game for the make.fun competition **best-card-game-20261218-0000**
-("Make the best card game"). Under paper lanterns and a crescent moon, you — the Lantern Cat —
-duel the tavern's three cats in a turn-based card battler with burn/chill/cleanse status
-effects, an opening hand swap, a full card gallery and a persistent record with achievements.
-Play a single duel, or climb the **Tavern Ladder** campaign: all three cats in one run, life
-carrying between duels and a reward-card draft after every stage you clear.
-No libraries, no network, no external assets: plain HTML/CSS/JS with hand-drawn inline SVG
-card art and cat portraits, plus tiny WebAudio plucks for sound.
+**Outplay the tavern cats at cards.** A complete, original turn-based card battler in plain
+HTML/CSS/JS — no libraries, no network, no external assets, hand-drawn inline SVG art and
+tiny WebAudio plucks. Spend energy on glowing cards, chain a 3-card combo, burn and chill
+your rival, and **empty their ♥ before they empty yours**. Duel one cat, or climb the
+**Tavern Ladder**: all three cats in one run, life carrying over, drafting a reward card
+after every stage you clear.
+
+![Title screen — pick your opponent, or climb the Tavern Ladder](screenshots/1-title.jpg)
+
+![Mid-duel on the Ladder — burn and chill badges, combat floaters, a kindled epic in hand](screenshots/2-play.jpg)
+
+## How to play (30 seconds)
+
+1. **Play glowing cards.** Click a gold-glowing card (or press **1–8**) — the number on it
+   is the energy it costs. Greyed cards cost more energy than you have.
+2. **Chain 3 for a combo.** The third card you play in one turn deals **+2 bonus damage**;
+   the combo meter beside your life bar tracks your progress.
+3. **End Turn** (button or **Enter**) and your opponent plays her whole turn back at you,
+   card by card, taunting from her speech bubble. Energy refills and grows each round
+   (**3 → 8**); shield absorbs damage before life does.
+
+You start at **♥ 30 life** with a 5-card hand from a shuffled 57-card deck, and may
+**Swap hand** once (**S**) before your first play. First duel? A coach pill above your hand
+walks you through the opening rounds. Win and loss screens show the final life totals, your
+persistent record and achievements, and offer a rematch or the Ladder.
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| **1–8** / click | Play a card | **Enter** | End turn / confirm |
+| **←/→** | Move highlight / browse | **S** | Swap opening hand (once) |
+| **G** | Card gallery (any time) | **L** | Tavern Ladder (from title/end) |
+| **R** | Restart duel (or whole Ladder) | **T** | Back to title |
+| **M** | Toggle sound | **1–3** | Pick opponent / draft reward |
 
 ## Choose your opponent
 
@@ -22,8 +47,8 @@ card art and cat portraits, plus tiny WebAudio plucks for sound.
 | General Ginger | Hard | ♥ 36 + 6 shield | Aggressive weighting, deliberately lines up the 3-card combo, cleanses on time |
 
 Pick on the title screen by clicking, pressing **1–3**, or browsing with **←/→**; the
-**Card gallery** button (or **G**, also mid-duel — closing it returns to the duel) shows
-all 24 cards grouped by suit before you commit.
+**All 24 cards** gallery button (or **G**, also mid-duel — closing it returns to the duel)
+shows every card grouped by suit before you commit.
 
 ## Tavern Ladder (campaign)
 
@@ -45,23 +70,9 @@ The **🏮 Tavern Ladder** button on the title screen (or **L**) starts a three-
   draft panel. Restarting or abandoning mid-run records no win or loss and discards the
   drafted cards, exactly as **R**/**T** do mid-duel.
 
-## How to play
+![Tavern Champion — all three cats beaten, drafted rewards on show](screenshots/3-win.jpg)
 
-- You start at **♥ 30 life** with a 5-card hand from a shuffled 57-card deck. Before your
-  first play you may **Swap hand** once (button or **S**) to redraw the whole opening hand.
-- Each round your **energy** refills and grows (3 → 8). Play any cards you can afford, then
-  **End Turn** — your opponent plans its whole turn and plays it out card by card, taunting
-  you from its speech bubble as the duel swings.
-- **Click** a glowing card, or press **1–8**; **Enter** ends the turn, **←/→** moves the
-  highlight, **M** toggles sound, **R** restarts (the duel, or the whole ladder mid-run),
-  **T** returns to the title.
-- Every hit, heal, shield gain/absorb, burn, chill, kindle and fatigue bite pops a floating
-  number beside the life bar it changed — staggered so combo turns read as separate hits,
-  and never over the hand you are about to click. Healing or stealing at full life reads
-  **♥ full**, never +0.
-- Empty their life before they empty yours. Win and loss screens show the opponent, the
-  final life totals, your record, and offer a rematch, the Tavern Ladder, or a change of
-  opponent.
+![A loss screen — final life totals, record and achievements](screenshots/4-loss.jpg)
 
 ## Status effects
 
@@ -74,7 +85,10 @@ The **🏮 Tavern Ladder** button on the title screen (or **L**) starts a three-
 - **Cleanse**: removes your own burn and chill immediately — and if chill drained your
   energy this turn, cleanse refunds exactly the drained amount, so a chilled player can
   claw their turn back by cleansing early.
-- Status badges sit under each life bar, and every tick is written to the battle log.
+- Status badges sit under each life bar, every tick is written to the battle log, and every
+  hit, heal, shield gain/absorb, burn, chill, kindle and fatigue bite pops a floating
+  number beside the life bar it changed. Healing or stealing at full life reads
+  **♥ full**, never +0.
 
 ## The four suits — 24 cards
 
@@ -102,7 +116,8 @@ when unlocked and are marked on the end screen.
 - Hand limit 8; you draw 1 card at the start of your turn (the foe doesn't draw on round 1 —
   you didn't either). An empty deck reshuffles its discard pile.
 - **Tavern combo:** the third card you play in one turn deals +2 bonus damage.
-- Shield persists between turns until damage chews through it; healing caps at max life.
+- Shield persists between turns until damage chews through it; healing caps at max life;
+  a life bar pulses when its cat is at ♥ 8 or less.
 - **Fatigue (no stalling):** from **round 16** on, at the start of every round **both cats
   simultaneously** take escalating damage — round 16 deals 1, round 17 deals 2, round 18
   deals 3, and so on — **ignoring shield**. The banner warns from round 14, the log warns
@@ -131,7 +146,7 @@ Deterministic states for screenshots: `?seed=42`, `?shot=title|play|win|loss&see
 - `game/src/ai.js` — the three opponents' turn planners and taunts
 - `game/src/render.js` — DOM cards, inline SVG art, cat portraits, life/energy bars, status badges
 - `game/src/main.js` — engine, Tavern Ladder campaign + reward draft, status effects, combat
-  floaters, input, sound, record/achievements, screenshot states
-- `screenshots/` — title (opponent select + Tavern Ladder entry), mid-ladder table (stage
-  progress, drafted reward, burn/chill badges, combat floaters), Tavern Champion clear
-  screen, and a single-duel loss screen with the record
+  floaters, first-duel coach, input, sound, record/achievements, screenshot states
+- `screenshots/` — title (pitch, 3-step how-to, opponent select + Tavern Ladder entry),
+  mid-ladder table (stage progress, drafted reward, burn/chill badges, combat floaters),
+  Tavern Champion clear screen, and a single-duel loss screen with the record

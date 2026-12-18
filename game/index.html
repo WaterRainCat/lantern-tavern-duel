@@ -75,7 +75,24 @@
     box-shadow: 0 6px 16px rgba(0,0,0,.5); transition: transform .16s, box-shadow .16s; user-select: none; }
   .card.rarity-rare { border-color: #4a7dd9; box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 12px rgba(90,140,255,.45); }
   .card.rarity-epic { border-color: #b04ad9; box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 16px rgba(200,90,255,.6); }
-  .hand .card.playable { cursor: pointer; }
+  .hand .card.playable { cursor: pointer;
+    box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 0 2.5px #ffd94d, 0 0 20px rgba(255,210,90,.65);
+    animation: playableGlow 1.6s ease-in-out infinite alternate; }
+  @keyframes playableGlow { from { box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 0 2.5px #ffd94d, 0 0 10px rgba(255,210,90,.4); }
+                            to   { box-shadow: 0 6px 16px rgba(0,0,0,.5), 0 0 0 2.5px #ffe9b0, 0 0 24px rgba(255,210,90,.85); } }
+  /* Coach pill: first-duel guidance above the hand, never blocking clicks. */
+  #coach { position: relative; z-index: 3; align-self: center; margin: 2px auto 4px;
+    background: linear-gradient(180deg, #fff3c4, #ffd98a); color: #4a2c00; font-size: 15px;
+    font-weight: bold; border: 2px solid #a86a14; border-radius: 999px; padding: 6px 20px;
+    box-shadow: 0 5px 16px rgba(0,0,0,.5); pointer-events: none; white-space: nowrap; }
+  #coach:empty { display: none; }
+  .energy-label { font-size: 10.5px; letter-spacing: .18em; color: #ffd94d; margin-right: 6px;
+    vertical-align: middle; text-shadow: 0 1px 2px #000; }
+  .lifefill.low { animation: lowhp .8s ease-in-out infinite alternate; }
+  @keyframes lowhp { from { filter: brightness(1); } to { filter: brightness(1.65); } }
+  #turnbanner.flash { animation: bannerFlash .55s ease-out; }
+  @keyframes bannerFlash { 0% { background: #e06a1e; color: #fff8ea; transform: translateX(-50%) scale(1.12); }
+                           100% { transform: translateX(-50%) scale(1); } }
   .hand .card.playable:hover, .hand .card.selected { transform: translateY(-18px) scale(1.05); z-index: 5;
     box-shadow: 0 16px 26px rgba(0,0,0,.55), 0 0 18px rgba(255,210,90,.75); }
   .hand .card.unaffordable { filter: grayscale(.65) brightness(.72); }
@@ -184,6 +201,7 @@
     <div id="vs">First to empty the other's life<br>wins the tavern tonight.</div>
   </div>
 
+  <div id="coach" role="status"></div>
   <div class="hand" id="player-hand"></div>
   <div class="row" id="player-row" style="margin-top:6px">
     <div class="portrait"><div class="frame" id="player-cat"></div><div class="pname">You, Lantern Cat</div></div>
@@ -278,6 +296,21 @@
   .gallery-suit { font-size: 18px; margin: 14px 0 8px; letter-spacing: .06em; }
   .gallery-grid { display: flex; flex-wrap: wrap; gap: 10px; }
   .title-actions { display: flex; gap: 12px; justify-content: center; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  /* Title screen: pitch + 3-step how-to strip, readable in 10 seconds. */
+  .pitch { font-size: 17.5px !important; color: #fff3c4 !important; }
+  .howto { display: flex; gap: 10px; justify-content: center; margin: 12px 0 2px; }
+  .howto .step { flex: 1; max-width: 252px; background: rgba(255,248,234,.07);
+    border: 1.5px solid rgba(217,168,78,.55); border-radius: 14px; padding: 9px 12px 8px;
+    font-size: 13.5px; line-height: 1.42; color: #e8dcf5; }
+  .howto .step b { display: block; font-size: 15px; color: #ffe9b0; margin-bottom: 2px; }
+  .howto .step .n { display: inline-flex; width: 21px; height: 21px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, #fff3c4, #ffb84d 75%); color: #5e3800;
+    align-items: center; justify-content: center; font-size: 13px; margin-right: 6px;
+    vertical-align: -4px; }
+  .goodtoknow { font-size: 13px !important; color: #cbb8e8 !important; }
+  .btn.big.pulse, #endturn.pulse { animation: btnPulse 1.3s ease-in-out infinite alternate; }
+  @keyframes btnPulse { from { box-shadow: 0 5px 16px rgba(0,0,0,.5), 0 0 10px rgba(255,150,60,.4); }
+                        to   { box-shadow: 0 5px 18px rgba(0,0,0,.5), 0 0 30px rgba(255,170,60,.95); } }
   .btn.ladder-btn { background: linear-gradient(180deg, #2e7d6b, #14453a); border-color: #8df0b0;
     color: #eafff2; box-shadow: 0 5px 16px rgba(0,0,0,.5), 0 0 14px rgba(80,220,170,.4); }
   /* Tavern Ladder: progress pips + the between-duels reward draft. */
