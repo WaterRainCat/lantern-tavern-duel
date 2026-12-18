@@ -1,8 +1,8 @@
 # Lantern Tavern Duel
 
-![make.fun](https://img.shields.io/badge/make.fun-best--card--game--20261218--0000-ff9d45)
-![repo](https://img.shields.io/badge/repo-lantern--tavern--duel-7a2e5a)
-![offline](https://img.shields.io/badge/plays-offline%20in%20Chrome-2e7d6b)
+[![make.fun · best-card-game-20261218-0000](https://make.fun/badge/best-card-game-20261218-0000.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+[![rank](https://make.fun/badge/best-card-game-20261218-0000/WaterRainCat/lantern-tavern-duel/rank.svg)](https://make.fun/bounty/best-card-game-20261218-0000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
+[![reward](https://make.fun/badge/best-card-game-20261218-0000/WaterRainCat/lantern-tavern-duel/reward.svg)](https://make.fun/bounty/best-card-game-20261218-0000?utm_source=github&utm_medium=readme&utm_campaign=best-card-game-20261218-0000)
 
 A complete, original card game for the make.fun competition **best-card-game-20261218-0000**
 ("Make the best card game"). Under paper lanterns and a crescent moon, you — the Lantern Cat —
