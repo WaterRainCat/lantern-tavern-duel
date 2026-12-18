@@ -3,6 +3,13 @@
 // 5-card hands, four suits, shields, steals, kindled attacks, burn/chill/cleanse status
 // effects, an opening hand swap, a 3-card combo bonus, a card gallery, and a persistent
 // win/loss record with achievements. Click or press 1-8, Enter ends turn.
+// Long duels cannot stall forever: from round 16, fatigue bites both cats at
+// the start of every round (1, then 2, 3, …), ignoring shield — see startTurn.
+// Two ways to play: a single duel vs a chosen opponent, or the Tavern Ladder campaign —
+// Pip, then Madame Miso, then General Ginger in one run. Life carries between ladder
+// duels (recover 10 after each win, never above 30), and every stage you clear drafts
+// one of three reward cards as an extra copy in your deck for the rest of the run.
+// Lose any ladder duel and the run ends; clear all three to be Tavern Champion.
 import { POOL, SUITS, OPPONENTS, buildDeck } from './cards.js';
 import { planTurn, taunt } from './ai.js';
 import { cardHTML, cardBackHTML, catSVG, hearts, energyOrbs, statusBadges } from './render.js';
@@ -24,14 +31,15 @@ const ACHIEVEMENTS = [
   { id: 'combo',    name: 'Triple Toast',  desc: 'Land a 3-card combo' },
   { id: 'streak3',  name: 'Hot Streak',    desc: 'Win 3 duels in a row' },
   { id: 'hardWin',  name: 'General Toppled', desc: 'Beat General Ginger on Hard' },
+  { id: 'ladder',   name: 'Tavern Champion', desc: 'Clear the Tavern Ladder (all 3 duels)' },
 ];
 function loadStats() {
   try {
     const raw = localStorage.getItem(STATS_KEY);
-    if (raw) return { wins: 0, losses: 0, streak: 0, bestStreak: 0, achievements: {},
-                      ...JSON.parse(raw) };
+    if (raw) return { wins: 0, losses: 0, streak: 0, bestStreak: 0, ladderClears: 0,
+                      achievements: {}, ...JSON.parse(raw) };
   } catch { /* private mode / file:// — record just won't persist */ }
-  return { wins: 0, losses: 0, streak: 0, bestStreak: 0, achievements: {} };
+  return { wins: 0, losses: 0, streak: 0, bestStreak: 0, ladderClears: 0, achievements: {} };
 }
 let stats = loadStats();
 let statsOverride = null; // screenshot states stage a record without persisting it
@@ -59,7 +67,9 @@ function recordLine() {
   const s = shownStats();
   const got = ACHIEVEMENTS.filter(a => s.achievements[a.id]).length;
   return `Record <b>${s.wins}W – ${s.losses}L</b> · streak <b>${s.streak}</b>` +
-    ` · best streak <b>${s.bestStreak}</b> · achievements <b>${got}/${ACHIEVEMENTS.length}</b>`;
+    ` · best streak <b>${s.bestStreak}</b>` +
+    (s.ladderClears ? ` · ladder clears <b>${s.ladderClears}</b>` : '') +
+    ` · achievements <b>${got}/${ACHIEVEMENTS.length}</b>`;
 }
 
 let selectedOpponent = OPPONENTS[1]; // Madame Miso, Normal
@@ -73,19 +83,63 @@ const fresh = (name, maxHp = 30, shield = 0) => ({ name, hp: maxHp, maxHp, shiel
   energy: 3, cap: 3, kindle: 0, burnDmg: 0, burnTurns: 0, chill: 0, chillDrained: 0,
   hand: [], deck: buildDeck(rng), discard: [], playedThisTurn: 0 });
 let S;
-function newGame(opponent = selectedOpponent) {
+// Tavern Ladder campaign state, or null in a single duel. `stage` indexes
+// OPPONENTS (0 Pip → 1 Madame Miso → 2 General Ginger); `playerHp` is the
+// life carried into the next duel; `bonus` holds the reward card ids drafted
+// after each cleared stage — each becomes one extra copy in your deck for
+// every later duel of the run (your deck is 57 + bonus.length cards).
+const LADDER_HEAL = 10; // life recovered between ladder duels, capped at 30
+const FATIGUE_START = 16; // first round fatigue bites both cats (1, then 2, 3, …)
+let ladder = null;
+function newGame(opponent = selectedOpponent, { inLadder = false } = {}) {
   selectedOpponent = opponent;
+  if (!inLadder) ladder = null; // a plain duel always leaves the campaign
   gameSeq++;
   clearTimeout(endTimer); endTimer = null; // no end panel from the last duel
   S = { player: fresh('You'), foe: fresh(opponent.name, opponent.hp, opponent.shield),
         opponent, round: 1, turn: 'player', over: false, busy: false, log: [],
-        lastPlayed: [], selected: 0, canSwap: true, recorded: false, newAchievements: [] };
+        lastPlayed: [], selected: 0, canSwap: true, recorded: false, newAchievements: [],
+        fatigueAppliedRound: 0, // last round fatigue was dealt (never twice a round)
+        mode: inLadder && ladder ? 'ladder' : 'duel',
+        ladderStage: inLadder && ladder ? ladder.stage : null,
+        bonusCards: inLadder && ladder ? [...ladder.bonus] : [] };
+  if (S.mode === 'ladder') {
+    // Life carries over from the last duel (already healed by the reward
+    // step); shield and statuses start clean, and drafted rewards are
+    // shuffled into a fresh deck as extra copies.
+    S.player.hp = Math.max(1, Math.min(S.player.maxHp, ladder.playerHp));
+    for (const id of S.bonusCards) {
+      const c = POOL.find(x => x.id === id);
+      if (c) S.player.deck.push({ ...c, uid: id + '-bonus-' + Math.floor(rng() * 1e9) });
+    }
+    for (let k = S.player.deck.length - 1; k > 0; k--) {
+      const j = Math.floor(rng() * (k + 1));
+      [S.player.deck[k], S.player.deck[j]] = [S.player.deck[j], S.player.deck[k]];
+    }
+  }
   for (let i = 0; i < 5; i++) { draw(S.player); draw(S.foe); }
-  $('bubble').textContent = { easy: 'Hi hi! Wanna play? I brought snacks!',
-    normal: 'Care for another round?',
-    hard: 'State your business, stray.' }[opponent.id];
-  log(`The lanterns are lit. ${opponent.name} (${opponent.difficulty}) deals the first hand.`);
+  $('bubble').textContent = S.mode === 'ladder'
+    ? ['Hi hi! Ladder stage one — that\'s me! I brought snacks!',
+       'So you climbed past Pip. The keeper is next, dear.',
+       'Two down. The last lantern is mine, stray.'][S.ladderStage]
+    : { easy: 'Hi hi! Wanna play? I brought snacks!',
+        normal: 'Care for another round?',
+        hard: 'State your business, stray.' }[opponent.id];
+  if (S.mode === 'ladder') {
+    log(`🏮 Tavern Ladder ${S.ladderStage + 1}/3 — ${opponent.name} (${opponent.difficulty}) awaits. ` +
+        `You carry ♥ ${S.player.hp} into this duel.`);
+    if (S.bonusCards.length)
+      log(`Drafted rewards in your deck: ${S.bonusCards.map(id => POOL.find(c => c.id === id).name).join(', ')}.`);
+  } else {
+    log(`The lanterns are lit. ${opponent.name} (${opponent.difficulty}) deals the first hand.`);
+  }
   log('Your turn — click a glowing card, press 1–5, or Swap hand (S) once.');
+}
+function startLadder() {
+  ladder = { stage: 0, playerHp: 30, bonus: [] };
+  newGame(OPPONENTS[0], { inLadder: true });
+  overlayMode = null; hideOverlay(); tone(784, .18); tone(1047, .22, 'triangle', .1, .12);
+  render();
 }
 function draw(p, n = 1) {
   for (let i = 0; i < n; i++) {
@@ -119,20 +173,37 @@ const sfx = {
 };
 
 // --- resolving one card ---
-function floater(who, text, color) {
+// Floating combat numbers beside the life bar. Consecutive floaters stagger
+// sideways so a combo turn reads as separate hits, and they sit over the
+// portrait/life area — never over the hand you are about to click. Damage
+// shakes + red-flashes the portrait; healing green-flashes it; shield and
+// status floaters leave the portrait still.
+const floaterSeq = { player: 0, foe: 0 };
+function floater(who, text, color, kind = 'status') {
   const row = $(who === 'foe' ? 'foe-row' : 'player-row');
   const el = document.createElement('div');
-  el.className = 'floater'; el.textContent = text; el.style.color = color;
-  el.style.left = '150px'; el.style.top = who === 'foe' ? '52px' : '-8px';
-  row.appendChild(el); setTimeout(() => el.remove(), 1300);
-  row.querySelector('.frame').classList.remove('shake');
-  void row.offsetWidth; row.querySelector('.frame').classList.add('shake');
+  el.className = 'floater float-' + kind; el.textContent = text; el.style.color = color;
+  const n = floaterSeq[who]++;
+  el.style.left = (140 + (n % 3) * 62) + 'px';
+  // Foe floaters start below the status badges, in the empty space left of
+  // her hand, and rise past the life bar; yours start on the energy row so
+  // the rise stays clear of your hand.
+  el.style.top = who === 'foe' ? '82px' : '24px';
+  row.appendChild(el); setTimeout(() => el.remove(), 1350);
+  const frame = row.querySelector('.frame');
+  if (kind === 'dmg') {
+    frame.classList.remove('shake', 'hitflash'); void row.offsetWidth;
+    frame.classList.add('shake', 'hitflash');
+  } else if (kind === 'heal') {
+    frame.classList.remove('healflash'); void row.offsetWidth;
+    frame.classList.add('healflash');
+  }
 }
 function hurt(target, who, amount) {
   const blocked = Math.min(target.shield, amount);
   target.shield -= blocked; target.hp -= amount - blocked;
-  floater(who, blocked && amount - blocked === 0 ? `blocked ${blocked}` : `−${amount - blocked} ♥`,
-          blocked && amount - blocked === 0 ? '#bfe3ff' : '#ff7d8d');
+  if (amount - blocked > 0) floater(who, `−${amount - blocked} ♥`, '#ff7d8d', 'dmg');
+  if (blocked > 0) floater(who, `SHIELD −${blocked}`, '#bfe3ff', 'shield');
   if (amount - blocked > 0) sfx.hit(); else sfx.shield();
 }
 function playCard(who, card) {
@@ -147,15 +218,21 @@ function playCard(who, card) {
     if (kind === 'dmg') { const total = n + me.kindle;
       if (me.kindle) bits.push(`kindled +${me.kindle}`); me.kindle = 0;
       hurt(foe, foeWho, total); bits.push(`${total} damage`); }
-    if (kind === 'steal') { hurt(foe, foeWho, n); me.hp = Math.min(me.maxHp, me.hp + n);
-      floater(who, `+${n} ♥`, '#8df0b0'); bits.push(`steals ${n} life`); }
+    if (kind === 'steal') { hurt(foe, foeWho, n);
+      const got = Math.min(n, me.maxHp - me.hp); me.hp += got;
+      // At full life the steal still wounds, but there is nothing to gain —
+      // say so, exactly as a heal at full life does, never "+0 ♥".
+      floater(who, got > 0 ? `+${got} ♥` : '♥ full', '#8df0b0', 'heal');
+      bits.push(got > 0 ? `steals ${n} life` : `steals ${n} life (already full)`); }
     if (kind === 'heal') { const got = Math.min(n, me.maxHp - me.hp); me.hp += got;
-      floater(who, `+${got} ♥`, '#8df0b0'); sfx.heal(); bits.push(`heals ${got}`); }
-    if (kind === 'shield') { me.shield += n; floater(who, `SHIELD +${n}`, '#bfe3ff');
+      floater(who, got > 0 ? `+${got} ♥` : '♥ full', '#8df0b0', 'heal'); sfx.heal(); bits.push(`heals ${got}`); }
+    if (kind === 'shield') { me.shield += n; floater(who, `SHIELD +${n}`, '#bfe3ff', 'shield');
       sfx.shield(); bits.push(`+${n} shield`); }
     if (kind === 'draw') { draw(me, n); bits.push(`draws ${n}`); }
-    if (kind === 'energy') { me.energy += n; bits.push(`+${n} energy`); }
-    if (kind === 'kindle') { me.kindle += n; bits.push(`next attack +${n}`); }
+    if (kind === 'energy') { me.energy += n; floater(who, `+${n} energy`, '#ffd94d');
+      bits.push(`+${n} energy`); }
+    if (kind === 'kindle') { me.kindle += n; floater(who, `KINDLED +${me.kindle}`, '#ffb84d');
+      bits.push(`next attack +${n}`); }
     if (kind === 'burn') { foe.burnDmg += n; foe.burnTurns = Math.max(foe.burnTurns, extra || 1);
       floater(foeWho, `BURN ${foe.burnDmg}×${foe.burnTurns}`, '#ff9d45'); sfx.hit();
       bits.push(`burn ${n} for ${extra || 1} turns`); }
@@ -170,7 +247,7 @@ function playCard(who, card) {
       const refund = me.chillDrained || 0;
       me.burnDmg = 0; me.burnTurns = 0; me.chill = 0; me.chillDrained = 0;
       me.energy += refund;
-      floater(who, had ? 'CLEANSED' : 'cleanse', '#8df0b0'); sfx.heal();
+      floater(who, had ? 'CLEANSED' : 'cleanse', '#8df0b0', 'heal'); sfx.heal();
       bits.push(had ? `cleanses burn & chill${refund ? `, refunds ${refund} energy` : ''}`
                     : 'cleanses (nothing to clear)'); }
   }
@@ -181,15 +258,43 @@ function playCard(who, card) {
   if (foe.hp <= 0) endGame(who);
   render(true);
 }
-// Returns false if burn finished this combatant at the start of their turn.
+// Fatigue, the anti-stall clock: at the start of every round from
+// FATIGUE_START on, BOTH cats simultaneously take escalating damage
+// (round 16 → 1, 17 → 2, 18 → 3, …), ignoring shield. It lands before the
+// player's burn tick (the round starts before either turn does; the foe's
+// burn still ticks at the start of her own turn later that round), and if
+// it decides the duel no burn tick follows. If fatigue drops both cats to
+// 0 in the same round the house wins ties — the challenger must actually
+// outlive the keeper, so stalling into a double KO never pays.
+// Returns false if fatigue ended the duel.
+function applyFatigue() {
+  if (S.round < FATIGUE_START || S.fatigueAppliedRound >= S.round) return true;
+  S.fatigueAppliedRound = S.round;
+  const n = S.round - FATIGUE_START + 1;
+  S.player.hp -= n; S.foe.hp -= n; // simultaneous, shield does not help
+  floater('player', `FATIGUE −${n} ♥`, '#d6c8ff', 'dmg');
+  floater('foe', `FATIGUE −${n} ♥`, '#d6c8ff', 'dmg');
+  sfx.hit();
+  log(`☾ Fatigue (round ${S.round}) — both cats take ${n}, ignoring shield. ` +
+      `Next round it bites for ${n + 1}.`);
+  if (S.player.hp <= 0 && S.foe.hp <= 0)
+    log(`Both cats fall to fatigue — the house wins ties, so ${S.foe.name} takes the duel.`);
+  if (S.player.hp <= 0) { endGame('foe'); return false; } // includes the double KO
+  if (S.foe.hp <= 0) { endGame('player'); return false; }
+  return true;
+}
+// Returns false if fatigue or burn finished the duel at the start of this turn.
 // The foe does not draw on round 1: the player didn't either, so both open
 // with the 5 cards they were dealt (previously the foe got a free 6th card).
 function startTurn(who, drawCard = true) {
   const me = S[who];
   S.turn = who;
+  // A round begins with the player's turn, so fatigue is dealt here, once
+  // per round, before the player's burn tick.
+  if (who === 'player' && !applyFatigue()) return false;
   if (me.burnDmg > 0 && me.burnTurns > 0) { // burn ticks first, ignoring shield
     me.hp -= me.burnDmg; me.burnTurns--;
-    floater(who, `BURN −${me.burnDmg} ♥`, '#ff9d45'); sfx.hit();
+    floater(who, `BURN −${me.burnDmg} ♥`, '#ff9d45', 'dmg'); sfx.hit();
     log(`${me.name === 'You' ? 'You burn' : me.name + ' burns'} for ${me.burnDmg} (${me.burnTurns} turn${me.burnTurns === 1 ? '' : 's'} left).`);
     if (me.burnTurns <= 0) me.burnDmg = 0;
     if (me.hp <= 0) { endGame(who === 'player' ? 'foe' : 'player'); return false; }
@@ -210,6 +315,9 @@ function startTurn(who, drawCard = true) {
     `(${me.energy}/${me.cap}) — cleanse refunds it.`);
   me.playedThisTurn = 0; if (drawCard) draw(me, 1);
   if (who === 'player') log(`Round ${S.round} — your turn. Energy ${me.energy}, draw a card.`);
+  if (who === 'player' && S.round === FATIGUE_START - 1)
+    log(`☾ The lanterns gutter — fatigue begins next round (round ${FATIGUE_START}): ` +
+        `both cats take 1, then 2, 3, … ignoring shield. Finish it soon.`);
   return true;
 }
 // Chill lasts exactly one victim turn: whatever wasn't cleansed (and
@@ -254,21 +362,35 @@ function endGame(winner) {
   if (S.over) return;
   S.over = true;
   // The loser leaves the table clean: no burn/chill/kindle badge on a corpse.
-  const loser = S[winner === 'player' ? 'foe' : 'player'];
-  loser.burnDmg = 0; loser.burnTurns = 0; loser.kindle = 0; expireChill(loser);
+  // (Fatigue can drop both cats at once — then neither keeps a badge.)
+  for (const p of [S.player, S.foe]) {
+    if (p.hp > 0 && p === S[winner]) continue;
+    p.burnDmg = 0; p.burnTurns = 0; p.kindle = 0; expireChill(p);
+  }
   const won = winner === 'player';
   log(won ? `${S.foe.name} bows. The tavern is yours tonight!`
           : `The lanterns dim… ${S.foe.name} wins.`);
   (won ? sfx.win : sfx.lose)();
   if (!S.recorded && !shot) { // persist the result exactly once per duel
     S.recorded = true;
-    if (won) {
-      stats.wins++; stats.streak++;
-      stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
-      if (unlock('firstWin')) S.newAchievements.push('firstWin');
-      if (stats.streak >= 3 && unlock('streak3')) S.newAchievements.push('streak3');
-      if (S.opponent.id === 'hard' && unlock('hardWin')) S.newAchievements.push('hardWin');
-    } else { stats.losses++; stats.streak = 0; }
+    // A ladder run records one result, not three: clearing the final stage
+    // is the win, falling at any stage is the loss, and intermediate stage
+    // wins only draft a reward. (Combo can still unlock mid-run.)
+    const ladderFinal = S.mode === 'ladder' && won && S.ladderStage === OPPONENTS.length - 1;
+    const ladderFell = S.mode === 'ladder' && !won;
+    if (S.mode !== 'ladder' || ladderFinal || ladderFell) {
+      if (won) {
+        stats.wins++; stats.streak++;
+        stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
+        if (unlock('firstWin')) S.newAchievements.push('firstWin');
+        if (stats.streak >= 3 && unlock('streak3')) S.newAchievements.push('streak3');
+        if (S.opponent.id === 'hard' && unlock('hardWin')) S.newAchievements.push('hardWin');
+        if (ladderFinal) {
+          stats.ladderClears = (stats.ladderClears || 0) + 1;
+          if (unlock('ladder')) S.newAchievements.push('ladder');
+        }
+      } else { stats.losses++; stats.streak = 0; }
+    }
     saveStats();
   }
   render();
@@ -276,8 +398,10 @@ function endGame(winner) {
   // fresh duel that this stale panel must not freeze.
   const seq = gameSeq;
   clearTimeout(endTimer);
-  endTimer = setTimeout(() => { if (seq === gameSeq && S.over) showEnd(won); },
-                        shot ? 0 : 900);
+  endTimer = setTimeout(() => {
+    if (seq !== gameSeq || !S.over) return;
+    if (S.mode === 'ladder') showLadderStep(won); else showEnd(won);
+  }, shot ? 0 : 900);
 }
 
 // --- rendering the whole table ---
@@ -292,7 +416,8 @@ function render(animateLast = false) {
   $('foe-status').innerHTML = statusBadges(S.foe);
   $('player-status').innerHTML = statusBadges(S.player);
   $('foe-deck').innerHTML = `${S.foe.name}'s deck <b>${S.foe.deck.length}</b> · discard <b>${S.foe.discard.length}</b>` +
-    `<br>Your deck <b>${S.player.deck.length}</b> · discard <b>${S.player.discard.length}</b>`;
+    `<br>Your deck <b>${S.player.deck.length}</b> · discard <b>${S.player.discard.length}</b>` +
+    (S.bonusCards.length ? ` · drafted <b>+${S.bonusCards.length}</b>` : '');
   // The foe's hand is always card backs — screenshots included.
   $('foe-hand').innerHTML = S.foe.hand.map(() => cardBackHTML('small')).join('');
   const myTurn = S.turn === 'player' && !S.busy && !S.over;
@@ -306,8 +431,24 @@ function render(animateLast = false) {
   $('played').innerHTML = S.lastPlayed.map((p, i) =>
     cardHTML(p.card, { cls: 'small' + (animateLast && i === S.lastPlayed.length - 1 ? ' played-anim' : ''),
       attrs: `style="transform:rotate(${(i - 1) * 4}deg)"` })).join('');
-  $('turnbanner').textContent = S.over ? 'The duel is decided'
-    : `Round ${S.round} · ${S.turn === 'player' ? 'Your turn — play cards, then End Turn' : `${S.foe.name}'s turn…`}`;
+  const ladderTag = S.mode === 'ladder' ? `🏮 Ladder ${S.ladderStage + 1}/3 · ` : '';
+  // Fatigue warning in the banner from two rounds out, then the next bite.
+  const fatigueTag = S.round >= FATIGUE_START
+    ? ` · ☾ Fatigue −${S.round - FATIGUE_START + 2} next round`
+    : S.round >= FATIGUE_START - 2 ? ` · ☾ Fatigue from round ${FATIGUE_START}` : '';
+  $('turnbanner').textContent = S.over
+    ? (S.mode === 'ladder' ? `🏮 Ladder ${S.ladderStage + 1}/3 · the duel is decided` : 'The duel is decided')
+    : `${ladderTag}Round ${S.round} · ${S.turn === 'player' ? 'Your turn — play cards, then End Turn' : `${S.foe.name}'s turn…`}${fatigueTag}`;
+  $('vs').innerHTML = S.mode === 'ladder'
+    ? `🏮 Tavern Ladder — ${OPPONENTS.map((o, i) =>
+        i < S.ladderStage ? `✓ ${o.name}` : i === S.ladderStage ? `<b>${o.name}</b>` : o.name).join(' → ')}` +
+      `<br>Life carries over · +${LADDER_HEAL} ♥ after each win` +
+      (S.bonusCards.length
+        ? `<br>Drafted: ${S.bonusCards.map(id => POOL.find(c => c.id === id).name).join(', ')}`
+        : '<br>Win to draft a reward card')
+    : 'First to empty the other\'s life<br>wins the tavern tonight.';
+  $('restart').textContent = S.mode === 'ladder' ? '↻ Restart ladder' : '↻ New duel';
+  $('restart').title = S.mode === 'ladder' ? 'Restart the whole Tavern Ladder (R)' : 'New duel (R)';
   $('log').innerHTML = S.log.map(m => `<div>${m}</div>`).join('');
   $('combo').textContent = S.player.playedThisTurn === 2 ? '◆ One more card = COMBO +2 damage!'
     : S.player.playedThisTurn >= 3 ? '◆ Combo landed!' : '';
@@ -339,12 +480,12 @@ function achievementChips() {
     `<span class="ach-chip${s.achievements[a.id] ? ' got' : ''}${S.newAchievements.includes(a.id) ? ' new' : ''}"
       title="${a.desc}">${s.achievements[a.id] ? '★' : '☆'} ${a.name}</span>`).join('')}</div>`;
 }
-let overlayMode = null; // 'title' | 'gallery' | 'end' | null
+let overlayMode = null; // 'title' | 'gallery' | 'end' | 'reward' | 'ladderEnd' | null
 function showTitle() {
   overlayMode = 'title';
   overlay(`<div class="panel title-panel">
     <h1>Lantern Tavern Duel</h1>
-    <h2>A moonlit card duel — choose your opponent</h2>
+    <h2>A moonlit card duel — one duel, or climb the whole Tavern Ladder</h2>
     <div class="opponents">${OPPONENTS.map((o, i) => `
       <button class="opponent${o.id === selectedOpponent.id ? ' selected' : ''}" data-opponent="${o.id}"
         aria-pressed="${o.id === selectedOpponent.id}">
@@ -352,25 +493,32 @@ function showTitle() {
         <div class="oname">${o.name}</div>
         <div class="odiff ${o.id}">${o.difficulty}</div>
         <div class="oblurb">${o.blurb}</div>
-        <div class="okey">press ${i + 1}</div>
+        <div class="okey">🏮 Ladder stage ${i + 1} · press ${i + 1}</div>
       </button>`).join('')}</div>
     <p>You start at <b>♥ 30 life</b>; energy grows each round (3 → 8). Play <b>3 cards in one
-       turn</b> for a combo sting. New tricks: <b>burn</b> ticks at turn start, <b>chill</b>
-       drains next turn's energy, <b>cleanse</b> stops later burn ticks and refunds the chill.</p>
+       turn</b> for a combo sting. <b>Burn</b> ticks at turn start, <b>chill</b> drains next
+       turn's energy, <b>cleanse</b> stops later burn ticks and refunds the chill. From
+       <b>round ${FATIGUE_START}</b>, <b>fatigue</b> bites both cats each round (1, 2, 3…,
+       ignoring shield) — no stalling.</p>
+    <p>🏮 <b>Tavern Ladder:</b> beat Pip → Madame Miso → General Ginger in one run. Life
+       carries over (recover <b>+${LADDER_HEAL} ♥</b> after each win, max 30) and each cleared
+       stage drafts <b>1 of 3 reward cards</b> into your deck. Lose once and the run ends.</p>
     <div class="record">${recordLine()}</div>
     ${achievementChips()}
     <div class="title-actions">
-      <button class="btn big" id="start">▶ &nbsp;Start vs ${selectedOpponent.name}</button>
+      <button class="btn big" id="start">▶ &nbsp;Duel vs ${selectedOpponent.name}</button>
+      <button class="btn big ladder-btn" id="start-ladder">🏮 &nbsp;Tavern Ladder</button>
       <button class="btn ghost" id="gallery-btn">▦ Card gallery (${POOL.length})</button>
     </div>
-    <div class="keys"><b>1–3</b> choose opponent · <b>←/→</b> browse · <b>Enter</b> start ·
-      <b>G</b> gallery (also in duel)<br>
+    <div class="keys"><b>1–3</b> choose opponent · <b>←/→</b> browse · <b>Enter</b> duel ·
+      <b>L</b> Tavern Ladder · <b>G</b> gallery (also in duel)<br>
       in duel: <b>1–8</b> play card · <b>S</b> swap hand · <b>Enter</b> end turn ·
-      <b>M</b> sound · <b>R</b> new duel</div>
+      <b>M</b> sound · <b>R</b> restart · <b>T</b> title</div>
   </div>`);
   document.querySelectorAll('.opponent').forEach(el =>
     el.addEventListener('click', () => selectOpponent(el.dataset.opponent)));
   $('start').addEventListener('click', startDuel);
+  $('start-ladder').addEventListener('click', startLadder);
   $('gallery-btn').addEventListener('click', showGallery);
 }
 function selectOpponent(id) {
@@ -381,7 +529,7 @@ function selectOpponent(id) {
 function startDuel() {
   overlayMode = null; hideOverlay(); tone(784, .18); render();
 }
-let galleryReturn = 'title'; // 'title' | 'duel' — where closing the gallery lands
+let galleryReturn = 'title'; // 'title' | 'duel' | 'reward' — where closing lands
 function showGallery(from = 'title') {
   galleryReturn = from;
   overlayMode = 'gallery';
@@ -397,13 +545,14 @@ function showGallery(from = 'title') {
       (ignoring shield; the first tick always lands, cleanse stops the rest), chill drains
       next turn's energy (cleanse that turn refunds it), cleanse removes both.</h2>
     <div class="gallery-scroll">${groups}</div>
-    <div class="title-actions"><button class="btn big" id="gallery-close">← Back to ${galleryReturn === 'duel' ? 'duel' : 'title'}</button></div>
+    <div class="title-actions"><button class="btn big" id="gallery-close">← Back to ${galleryReturn === 'duel' ? 'duel' : galleryReturn === 'reward' ? 'reward draft' : 'title'}</button></div>
     <div class="keys" style="text-align:center">Press <b>Esc</b> or <b>G</b> to close · scroll for every suit</div>
   </div>`);
   $('gallery-close').addEventListener('click', closeGallery);
 }
 function closeGallery() {
   if (galleryReturn === 'duel') { overlayMode = null; hideOverlay(); render(); }
+  else if (galleryReturn === 'reward') showReward(false); // same three cards, no re-roll
   else showTitle();
 }
 function showEnd(won) {
@@ -421,15 +570,156 @@ function showEnd(won) {
     ${S.newAchievements.length ? `<p style="color:#ffd94d">★ New achievement${S.newAchievements.length > 1 ? 's' : ''} unlocked!</p>` : ''}
     <div class="title-actions">
       <button class="btn big" id="again">↻ &nbsp;Rematch</button>
+      <button class="btn big ladder-btn" id="end-ladder">🏮 &nbsp;Tavern Ladder</button>
       <button class="btn ghost" id="change-opponent">Choose opponent</button>
     </div>
-    <div class="keys">Press <b>R</b> or click Rematch for a fresh shuffle</div>
+    <div class="keys">Press <b>R</b> for a rematch · <b>L</b> to climb the Tavern Ladder</div>
   </div>`);
   $('again').addEventListener('click', restart);
-  $('change-opponent').addEventListener('click', () => { newGame(); render(); showTitle(); });
+  $('end-ladder').addEventListener('click', startLadder);
+  $('change-opponent').addEventListener('click', goTitle);
+}
+
+// --- Tavern Ladder: reward draft, champion and fallen-run panels ---
+function ladderProgressHTML(currentStage, clearedAll = false) {
+  return `<div class="ladder-progress">${OPPONENTS.map((o, i) =>
+    `${i ? '<span class="ladder-arrow">→</span>' : ''}<span class="ladder-step${
+      clearedAll || i < currentStage ? ' done' : i === currentStage ? ' current' : ''}">${
+      clearedAll || i < currentStage ? '✓ ' : ''}${i + 1}. ${o.name}</span>`).join('')}</div>`;
+}
+function bonusListHTML(ids) {
+  if (!ids.length) return '';
+  return `<div class="bonus-list">Drafted into your deck: ${ids.map(id =>
+    `<b>${POOL.find(c => c.id === id).name}</b>`).join(' · ')}</div>`;
+}
+let rewardChoices = [];
+let rewardSelected = 0;
+function rollRewards() {
+  // Three distinct cards, with at least one rare/epic so the draft always
+  // offers a real decision (a second copy of a card you own is fine — it is
+  // an extra copy in the deck, exactly as the rules say).
+  const deck = [...POOL];
+  for (let k = deck.length - 1; k > 0; k--) {
+    const j = Math.floor(rng() * (k + 1));
+    [deck[k], deck[j]] = [deck[j], deck[k]];
+  }
+  const picks = deck.slice(0, 3);
+  if (!picks.some(c => c.rarity !== 'common')) {
+    const shiny = deck.slice(3).find(c => c.rarity !== 'common');
+    if (shiny) picks[2] = shiny;
+  }
+  return picks;
+}
+function showLadderStep(won) {
+  if (!ladder) { showEnd(won); return; } // defensive: campaign already left
+  if (!won) return showLadderFallen();
+  if (S.ladderStage >= OPPONENTS.length - 1) return showLadderChampion();
+  rewardChoices = rollRewards();
+  rewardSelected = 0;
+  showReward(true);
+}
+function showReward() {
+  overlayMode = 'reward';
+  const healedTo = Math.min(S.player.maxHp, S.player.hp + LADDER_HEAL);
+  const next = OPPONENTS[S.ladderStage + 1];
+  overlay(`<div class="panel title-panel">
+    <h1>🏮 Stage ${S.ladderStage + 1} Cleared!</h1>
+    <h2>${S.foe.name} bows out — choose a reward card for the rest of the run</h2>
+    ${ladderProgressHTML(S.ladderStage + 1)}
+    <p>You finished at <b>♥ ${Math.max(0, S.player.hp)}</b>; the tavern feeds you and you
+       recover <b>+${LADDER_HEAL} ♥</b> (→ <b>♥ ${healedTo}</b>, max 30) before facing
+       <b>${next.name}</b> (${next.difficulty}, ♥ ${next.hp}${next.shield ? ` + ${next.shield} shield` : ''}).
+       The card you pick joins your deck as an extra copy; shield and statuses reset.</p>
+    ${bonusListHTML(ladder.bonus)}
+    <div class="reward-cards">${rewardChoices.map((c, i) => `
+      <button class="reward-card${i === rewardSelected ? ' selected' : ''}" data-reward="${i}"
+        aria-label="Draft ${c.name}">
+        ${cardHTML({ ...c, uid: 'reward-' + c.id }, { key: i + 1 })}
+      </button>`).join('')}</div>
+    <div class="keys"><b>1–3</b> draft that card · <b>←/→</b> browse · <b>Enter</b> draft highlighted ·
+      <b>G</b> gallery · <b>R</b> restart ladder · <b>T</b> abandon to title</div>
+  </div>`);
+  document.querySelectorAll('.reward-card').forEach(el => {
+    el.addEventListener('click', () => chooseReward(Number(el.dataset.reward)));
+    el.addEventListener('mouseenter', () => {
+      rewardSelected = Number(el.dataset.reward);
+      document.querySelectorAll('.reward-card').forEach((x, i) =>
+        x.classList.toggle('selected', i === rewardSelected));
+    });
+  });
+}
+function chooseReward(i) {
+  if (overlayMode !== 'reward' || !ladder || !rewardChoices[i]) return;
+  const card = rewardChoices[i];
+  ladder.bonus.push(card.id);
+  ladder.playerHp = Math.min(S.player.maxHp, S.player.hp + LADDER_HEAL);
+  ladder.stage = S.ladderStage + 1;
+  rewardChoices = [];
+  tone(880, .16); tone(1175, .2, 'triangle', .1, .1);
+  toast(`🏮 Drafted ${card.name} — extra copy in your deck`);
+  newGame(OPPONENTS[ladder.stage], { inLadder: true });
+  overlayMode = null; hideOverlay(); render();
+}
+function showLadderChampion() {
+  overlayMode = 'ladderEnd';
+  overlay(`<div class="panel title-panel">
+    <h1>🏮 Tavern Champion!</h1>
+    <h2>Pip, Madame Miso and General Ginger all bow — every lantern in the house is lit for you</h2>
+    ${ladderProgressHTML(OPPONENTS.length, true)}
+    <div class="showcase">${(ladder.bonus.length ? ladder.bonus : ['cinder', 'frost', 'aurora'])
+      .map(id => cardHTML({ ...POOL.find(c => c.id === id), uid: 'champ-' + id }, { cls: 'small' })).join('')}</div>
+    <p>You cleared the Tavern Ladder with <b>♥ ${Math.max(0, S.player.hp)}</b> to spare,
+       finishing General Ginger in round <b>${S.round}</b> of the final duel.
+       Madame Miso declares your mackerel tab settled for the season.</p>
+    ${bonusListHTML(ladder.bonus)}
+    <div class="record">${recordLine()}</div>
+    ${achievementChips()}
+    ${S.newAchievements.length ? `<p style="color:#ffd94d">★ New achievement${S.newAchievements.length > 1 ? 's' : ''} unlocked!</p>` : ''}
+    <div class="title-actions">
+      <button class="btn big ladder-btn" id="ladder-again">🏮 &nbsp;Climb again</button>
+      <button class="btn ghost" id="ladder-title">Title</button>
+    </div>
+    <div class="keys">Press <b>L</b> or <b>R</b> to run the ladder again · <b>T</b> for title</div>
+  </div>`);
+  $('ladder-again').addEventListener('click', startLadder);
+  $('ladder-title').addEventListener('click', goTitle);
+}
+function showLadderFallen() {
+  overlayMode = 'ladderEnd';
+  const reached = S.ladderStage + 1;
+  overlay(`<div class="panel title-panel">
+    <h1>☾ The Ladder Ends</h1>
+    <h2>${S.foe.name} stops your climb at stage ${reached} of 3 — the lanterns dim, but the tea is warm</h2>
+    ${ladderProgressHTML(S.ladderStage)}
+    ${showcase()}
+    <p>You ${reached === 1 ? 'fell at the first table' : `cleared ${reached - 1} stage${reached > 2 ? 's' : ''} before falling`}
+       to <b>${S.foe.name}</b> (${S.opponent.difficulty}) in round <b>${S.round}</b>.
+       Drafted cards return to the house; a new run starts fresh at ♥ 30 vs Pip.</p>
+    ${bonusListHTML(ladder.bonus)}
+    <div class="record">${recordLine()}</div>
+    ${achievementChips()}
+    <div class="title-actions">
+      <button class="btn big ladder-btn" id="ladder-again">🏮 &nbsp;Retry the Ladder</button>
+      <button class="btn ghost" id="ladder-title">Title</button>
+    </div>
+    <div class="keys">Press <b>L</b> or <b>R</b> to retry from Pip · <b>T</b> for title</div>
+  </div>`);
+  $('ladder-again').addEventListener('click', startLadder);
+  $('ladder-title').addEventListener('click', goTitle);
 }
 function restart() {
+  // R restarts what you are playing: the whole ladder mid-run (the reward
+  // draft included), else the duel. Restarting mid-run records no result —
+  // the abandoned run's stages and drafted cards are simply discarded.
+  rewardChoices = []; rewardSelected = 0;
+  if (S.mode === 'ladder' && ladder) { startLadder(); return; }
   newGame(); overlayMode = null; hideOverlay(); render();
+}
+function goTitle() {
+  // T abandons the duel/run back to the title, likewise recording nothing:
+  // newGame without inLadder leaves the campaign and drops drafted cards.
+  rewardChoices = []; rewardSelected = 0;
+  newGame(); render(); showTitle();
 }
 
 // --- input ---
@@ -452,12 +742,37 @@ document.addEventListener('keydown', e => {
       selectOpponent(OPPONENTS[next].id);
     }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startDuel(); }
+    else if (key === 'l') startLadder();
     else if (key === 'g') showGallery();
+    else if (key === 'm') toggleMute();
+    return;
+  }
+  if (overlayMode === 'reward') {
+    if (e.key >= '1' && e.key <= '3') chooseReward(Number(e.key) - 1);
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      rewardSelected = (rewardSelected + (e.key === 'ArrowRight' ? 1 : rewardChoices.length - 1))
+        % rewardChoices.length;
+      showReward();
+    }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); chooseReward(rewardSelected); }
+    else if (key === 'g') showGallery('reward');
+    else if (key === 'r') restart(); // restart the whole ladder, draft discarded
+    else if (key === 't') goTitle(); // abandon the run back to the title
+    else if (key === 'm') toggleMute();
+    return;
+  }
+  if (overlayMode === 'ladderEnd') {
+    if (e.key === 'Enter' || e.key === ' ' || key === 'r' || key === 'l') {
+      e.preventDefault(); startLadder();
+    }
+    else if (key === 't' || e.key === 'Escape') goTitle();
     else if (key === 'm') toggleMute();
     return;
   }
   if (overlayMode === 'end') {
     if (e.key === 'Enter' || e.key === ' ' || key === 'r') { e.preventDefault(); restart(); }
+    else if (key === 'l') startLadder();
+    else if (key === 't') goTitle();
     else if (key === 'm') toggleMute();
     return;
   }
@@ -468,7 +783,8 @@ document.addEventListener('keydown', e => {
   else if (key === 's') swapHand();
   else if (key === 'g') showGallery('duel'); // gallery mid-duel; closing returns here
   else if (key === 'm') toggleMute();
-  else if (key === 'r') restart();
+  else if (key === 'r') restart(); // whole ladder mid-run, else this duel
+  else if (key === 't') goTitle(); // abandon duel/run back to the title
 });
 
 // --- photogenic deterministic states for screenshots (?shot=title|play|win|loss) ---
@@ -479,61 +795,98 @@ function shotSetup() {
                     achievements: { firstWin: true, combo: true, streak3: true } };
   if (shot === 'title') { showTitle(); return; }
   if (shot === 'play') {
+    // Stage the Tavern Ladder mid-run: Pip is cleared, one reward (Nine-Tail
+    // Blaze) is drafted into the deck, and Madame Miso is stage 2 of 3.
+    ladder = { stage: 1, playerHp: 21, bonus: ['blaze'] };
+    S.mode = 'ladder'; S.ladderStage = 1; S.bonusCards = ['blaze'];
     S.round = 6; S.turn = 'player'; S.selected = 0; S.canSwap = false;
     // Coherent staging: last round's Cinder Whisker left burn 2×2, which
     // ticked once at the start of Madame Miso's round-5 turn (now 2×1,
     // her cap is still round 5's 7 with 2 energy unspent). This turn the
     // damage card came first — Moonfrost (2) for chill 2 — then Kindle
-    // Wick (1), so KINDLED +4 is still live for the Blaze in hand and no
-    // attack has consumed it. Energy 5 = round-6 cap 8 − 2 − 1, and
-    // deck+discard+hand sums to the 57-card deck on both sides.
+    // Wick (1), so KINDLED +4 is still live for the drafted Blaze in hand
+    // and no attack has consumed it. Energy 5 = round-6 cap 8 − 2 − 1;
+    // deck+discard+hand sums to 58 for you (57 + 1 drafted reward) and
+    // 57 for Madame Miso.
     Object.assign(S.player, { hp: 21, shield: 5, energy: 5, cap: 8, kindle: 4,
                               burnDmg: 0, burnTurns: 0, chill: 0, chillDrained: 0,
                               playedThisTurn: 2 });
     Object.assign(S.foe, { hp: 14, shield: 0, energy: 2, cap: 7, kindle: 0,
                            burnDmg: 2, burnTurns: 1, chill: 2, chillDrained: 0 });
-    S.player.deck.length = 40; S.foe.deck.length = 41;
+    S.player.deck.length = 41; S.foe.deck.length = 41;
     S.player.discard.length = 12; S.foe.discard.length = 11;
     setHand(S.player, ['blaze', 'cinder', 'broth', 'aegis', 'oil']);
     setHand(S.foe, ['eclipse', 'koi', 'aurora', 'spark', 'draft']);
     S.lastPlayed = ['peek', 'frost', 'kindle'].map((id, i) =>
       ({ card: { ...POOL.find(c => c.id === id), uid: id + '-played' }, who: i === 0 ? 'foe' : 'player' }));
-    S.log = ['Madame Miso plays Moonlit Peek — draws 2.',
+    S.log = ['🏮 Ladder 2/3 — drafted Nine-Tail Blaze after Pip, recovered +10 ♥.',
              'Round 6 — your turn. Energy 8, draw a card.',
              'You play Moonfrost — 2 damage, chill 2 (−2 energy next turn).',
              'You play Kindle Wick — next attack +4, draws 1.'];
     $('bubble').textContent = 'My whiskers… still, the night is young.';
     render();
-    const f = document.createElement('div');
-    f.className = 'floater'; f.textContent = 'CHILL −2'; f.style.color = '#9db8ff';
-    f.style.left = '665px'; f.style.top = '34px'; f.style.animation = 'none'; f.style.opacity = '1';
-    $('foe-row').appendChild(f);
+    // Freeze this turn's combat floaters for the camera, where live play
+    // puts them: damage first, then the chill it came with.
+    for (const [text, color, kind, left] of [
+      ['−2 ♥', '#ff7d8d', 'dmg', '140px'],
+      ['CHILL −2', '#9db8ff', 'status', '226px'],
+    ]) {
+      const f = document.createElement('div');
+      f.className = 'floater float-' + kind; f.textContent = text; f.style.color = color;
+      f.style.left = left; f.style.top = '82px'; f.style.animation = 'none'; f.style.opacity = '1';
+      $('foe-row').appendChild(f);
+    }
     return;
   }
-  if (shot === 'win' || shot === 'loss') {
-    const won = shot === 'win';
+  if (shot === 'win') {
+    // The win shot is the Tavern Ladder champion panel: General Ginger just
+    // fell in the final duel, with both drafted rewards on show.
+    ladder = { stage: 2, playerHp: 14, bonus: ['blaze', 'aurora'] };
+    S.mode = 'ladder'; S.ladderStage = 2; S.bonusCards = ['blaze', 'aurora'];
+    S.opponent = OPPONENTS[2]; selectedOpponent = OPPONENTS[2];
+    S.foe.name = OPPONENTS[2].name; S.foe.maxHp = OPPONENTS[2].hp;
     S.round = 6; S.over = true; S.canSwap = false;
-    if (won) { statsOverride.wins = 8; statsOverride.streak = 3; }
-    else { statsOverride.losses = 4; statsOverride.streak = 0; }
+    statsOverride.wins = 8; statsOverride.streak = 3; statsOverride.ladderClears = 1;
+    statsOverride.achievements = { firstWin: true, combo: true, streak3: true,
+                                   hardWin: true, ladder: true };
+    S.newAchievements = ['ladder'];
+    // deck+discard+hand sums to 59 for you (57 + 2 drafted) and 57 for him;
+    // no status badges on the loser.
+    Object.assign(S.player, { hp: 14, shield: 5, energy: 1, cap: 8, kindle: 0,
+                              burnDmg: 0, burnTurns: 0, chill: 0, chillDrained: 0,
+                              playedThisTurn: 0 });
+    Object.assign(S.foe, { hp: 0, shield: 0, energy: 3, cap: 8, kindle: 0,
+                           burnDmg: 0, burnTurns: 0, chill: 0, chillDrained: 0,
+                           playedThisTurn: 0 });
+    setHand(S.player, ['ember', 'broth', 'wish']);
+    setHand(S.foe, ['spark', 'snack', 'aurora', 'peek']);
+    S.player.deck.length = 42; S.player.discard.length = 14;
+    S.foe.deck.length = 40; S.foe.discard.length = 13;
+    $('bubble').textContent = 'Impossible… the Watch salutes you.';
+    S.lastPlayed = [{ card: { ...POOL.find(c => c.id === 'blaze'), uid: 'finisher' }, who: 'player' }];
+    S.log = ['You play Nine-Tail Blaze — kindled +4, 14 damage. General Ginger bows!'];
+    render(); showLadderChampion();
+    return;
+  }
+  if (shot === 'loss') {
+    S.round = 6; S.over = true; S.canSwap = false;
+    statsOverride.losses = 4; statsOverride.streak = 0;
     // Round-6 end state: deck+discard+hand sums to 57 per side, no status
     // badges on the loser, and a bubble that fits the result.
-    Object.assign(S.player, { hp: won ? 14 : 0, shield: won ? 5 : 0, energy: 1, cap: 8,
+    Object.assign(S.player, { hp: 0, shield: 0, energy: 1, cap: 8,
                               kindle: 0, burnDmg: 0, burnTurns: 0, chill: 0, chillDrained: 0,
                               playedThisTurn: 0 });
-    Object.assign(S.foe, { hp: won ? 0 : 11, shield: 0, energy: won ? 3 : 2, cap: 8,
+    Object.assign(S.foe, { hp: 11, shield: 0, energy: 2, cap: 8,
                            kindle: 0, burnDmg: 0, burnTurns: 0, chill: 0, chillDrained: 0,
                            playedThisTurn: 0 });
     setHand(S.player, ['ember', 'broth', 'wish']);
     setHand(S.foe, ['spark', 'snack', 'aurora', 'peek']);
-    S.player.deck.length = won ? 40 : 39; S.player.discard.length = won ? 14 : 15;
-    S.foe.deck.length = won ? 40 : 41; S.foe.discard.length = won ? 13 : 12;
-    $('bubble').textContent = won ? 'My whiskers… you win tonight, dear.'
-                                  : 'The house always purrs last.';
-    S.lastPlayed = [{ card: { ...POOL.find(c => c.id === (won ? 'blaze' : 'eclipse')), uid: 'finisher' },
-                      who: won ? 'player' : 'foe' }];
-    S.log = [won ? 'You play Nine-Tail Blaze — kindled +4, 14 damage. Madame Miso bows!'
-                 : 'Madame Miso plays Total Eclipse — 6 damage. The lanterns dim…'];
-    render(); showEnd(won);
+    S.player.deck.length = 39; S.player.discard.length = 15;
+    S.foe.deck.length = 41; S.foe.discard.length = 12;
+    $('bubble').textContent = 'The house always purrs last.';
+    S.lastPlayed = [{ card: { ...POOL.find(c => c.id === 'eclipse'), uid: 'finisher' }, who: 'foe' }];
+    S.log = ['Madame Miso plays Total Eclipse — 6 damage. The lanterns dim…'];
+    render(); showEnd(false);
   }
 }
 
