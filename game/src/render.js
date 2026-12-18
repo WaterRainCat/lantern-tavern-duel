@@ -20,6 +20,12 @@ const ART = {
   wish:'<path d="M50 8 l11 28 30 2-23 19 7 29-25-16-25 16 7-29-23-19 30-2z"/>',
   nova:'<path d="M50 2 l7 34 30-18-18 30 34 7-34 7 18 30-30-18-7 34-7-34-30 18 18-30-34-7 34-7-18-30 30 18z"/>',
   toast:'<path d="M34 34 h34 l-5 52 a6 6 0 0 1-6 5 h-12 a6 6 0 0 1-6-5z"/><path d="M34 34 q-8-16 8-18 q4-10 14-6 q14-2 14 12 q10 4 4 12z"/><circle cx="46" cy="56" r="4" fill="#fff8ea"/><circle cx="58" cy="70" r="4" fill="#fff8ea"/>',
+  sprite:'<path d="M50 10 q16 20 10 36 q-4 12-16 10 q-14-2-12-18 q2-12 18-28z"/><circle cx="44" cy="44" r="3.4" fill="#122"/><circle cx="58" cy="44" r="3.4" fill="#122"/><path d="M34 70 q16 10 32 0 l-4 16 h-24z"/>',
+  cinder:'<path d="M22 78 q28-4 40-26 q8-14 4-30 q16 10 14 30 q-2 24-28 34 q-18 6-30-8z"/><path d="M30 82 q18-2 28-16" fill="none" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="34" r="4" fill="#fff3c4"/>',
+  draft:'<path d="M14 34 q30-14 52-4 q16 7 8 20 q-7 11-22 4 M10 58 q34-12 58-2 q14 6 6 18 q-7 10-20 3 M22 82 q24-8 42-2" fill="none" stroke-width="6" stroke-linecap="round"/>',
+  frost:'<path d="M50 6 v88 M14 26 l72 48 M86 26 L14 74" stroke-width="6" stroke-linecap="round"/><path d="M50 6 l-10 12 M50 6 l10 12 M50 94 l-10-12 M50 94 l10-12" fill="none" stroke-width="5" stroke-linecap="round"/><circle cx="50" cy="50" r="9"/>',
+  broth:'<path d="M16 48 h68 q-4 34-34 34 q-30 0-34-34z"/><ellipse cx="50" cy="48" rx="34" ry="8" fill="#fff8ea" opacity=".7"/><path d="M36 32 q4-8 0-14 M52 32 q4-8 0-14 M66 32 q4-8 0-14" fill="none" stroke-width="4" stroke-linecap="round"/>',
+  aurora:'<path d="M8 30 q22-18 42-6 q22 12 42-4 l-4 22 q-20 14-40 2 q-20-12-36 2z" opacity=".85"/><path d="M14 62 q20-14 38-4 q18 10 36-2 l-3 16 q-18 12-36 2 q-18-10-32 2z" opacity=".55"/><path d="M50 78 l3 8 8 1-6 5 2 8-7-5-7 5 2-8-6-5 8-1z"/>',
 };
 
 export function cardHTML(card, opts = {}) {
@@ -41,12 +47,18 @@ export function cardBackHTML(cls = '') {
   return `<div class="card back ${cls}"><div class="back-moon">☾</div><div class="back-name">LANTERN<br>TAVERN</div></div>`;
 }
 
-// Cat portraits: Madame Miso (cream, plum kimono collar, hairpin) and the player (ink-blue, scarf).
-export function catSVG(who) {
-  const fur = who === 'foe' ? '#f3e2c7' : '#33415e';
-  const dark = who === 'foe' ? '#c9a06b' : '#1d2740';
-  const cloth = who === 'foe' ? '#7a2e5a' : '#c4502e';
-  const eye = who === 'foe' ? '#5a2e6e' : '#ffd94d';
+// Cat portraits: the player (ink-blue, scarf) and one per opponent —
+// Pip (small, ginger-cream, bell), Madame Miso (cream, plum collar, hairpin),
+// General Ginger (dark ginger, teal Watch coat, star badge).
+const CAT_LOOKS = {
+  player: { fur: '#33415e', dark: '#1d2740', cloth: '#c4502e', eye: '#ffd94d' },
+  easy:   { fur: '#f7d9a8', dark: '#d99a4e', cloth: '#2e7d6b', eye: '#2e6e4a' },
+  normal: { fur: '#f3e2c7', dark: '#c9a06b', cloth: '#7a2e5a', eye: '#5a2e6e' },
+  hard:   { fur: '#b06a34', dark: '#6e3c16', cloth: '#1f4a5c', eye: '#ff9d45' },
+};
+export function catSVG(who, variant = 'normal') {
+  const look = who === 'foe' ? (CAT_LOOKS[variant] || CAT_LOOKS.normal) : CAT_LOOKS.player;
+  const { fur, dark, cloth, eye } = look;
   return `<svg viewBox="0 0 120 120" class="cat-svg" aria-hidden="true">
     <path d="M28 44 L22 12 L50 30 Z" fill="${fur}"/><path d="M92 44 L98 12 L70 30 Z" fill="${fur}"/>
     <path d="M31 38 L28 20 L44 31 Z" fill="#e89bb4"/><path d="M89 38 L92 20 L76 31 Z" fill="#e89bb4"/>
@@ -59,16 +71,32 @@ export function catSVG(who) {
     <path d="M14 66 h24 M18 78 l22-4 M106 66 H82 M102 78 L80 74" stroke="${dark}" stroke-width="2.4" stroke-linecap="round" opacity=".6"/>
     <path d="M28 120 q6-24 32-24 q26 0 32 24z" fill="${cloth}"/>
     <path d="M46 98 L60 112 L74 98 L68 94 L60 103 L52 94z" fill="#fff3d6"/>
-    ${who === 'foe'
-      ? '<circle cx="94" cy="22" r="7" fill="#ffd94d"/><path d="M94 29 v14" stroke="#ffd94d" stroke-width="3"/><circle cx="94" cy="47" r="4" fill="#ff7d9c"/>'
-      : '<circle cx="26" cy="96" r="6" fill="#ffd94d"/><path d="M26 90 q-8-6-4-14" stroke="#ffd94d" stroke-width="3" fill="none"/>'}
+    ${who !== 'foe'
+      ? '<circle cx="26" cy="96" r="6" fill="#ffd94d"/><path d="M26 90 q-8-6-4-14" stroke="#ffd94d" stroke-width="3" fill="none"/>'
+      : variant === 'easy'
+      ? '<circle cx="60" cy="104" r="7" fill="#ffd94d"/><path d="M54 102 h12" stroke="#a86a14" stroke-width="2.4"/>'
+      : variant === 'hard'
+      ? '<path d="M84 88 l3.4 7 7.6 1-5.5 5.3 1.3 7.5-6.8-3.6-6.8 3.6 1.3-7.5-5.5-5.3 7.6-1z" fill="#ffd94d"/><path d="M36 40 l14 6 M50 46 l-4 8" stroke="#6e3c16" stroke-width="3.4" stroke-linecap="round"/>'
+      : '<circle cx="94" cy="22" r="7" fill="#ffd94d"/><path d="M94 29 v14" stroke="#ffd94d" stroke-width="3"/><circle cx="94" cy="47" r="4" fill="#ff7d9c"/>'}
   </svg>`;
 }
 
-export function hearts(hp, shield) {
-  const pct = Math.max(0, Math.min(100, hp / 30 * 100));
+export function hearts(hp, shield, maxHp = 30) {
+  const pct = Math.max(0, Math.min(100, hp / maxHp * 100));
   return `<div class="lifebar"><div class="lifefill" style="width:${pct}%"></div>
-    <span class="lifenum">♥ ${hp} / 30</span>${shield > 0 ? `<span class="shieldnum">SHIELD ${shield}</span>` : ''}</div>`;
+    <span class="lifenum">♥ ${Math.max(0, hp)} / ${maxHp}</span>${shield > 0 ? `<span class="shieldnum">SHIELD ${shield}</span>` : ''}</div>`;
+}
+
+// Status badges under a life bar: burn stacks + remaining turns, chill penalty.
+export function statusBadges(p) {
+  const bits = [];
+  if (p.burnDmg > 0 && p.burnTurns > 0)
+    bits.push(`<span class="badge burn" title="Burn: takes ${p.burnDmg} damage at the start of each of its next ${p.burnTurns} turns, ignoring shield">◆ BURN ${p.burnDmg} × ${p.burnTurns} turn${p.burnTurns > 1 ? 's' : ''}</span>`);
+  if (p.chill > 0)
+    bits.push(`<span class="badge chill" title="Chill: drains ${p.chill} energy at its next turn start (or already did this turn) — cleanse that turn refunds it">☾ CHILL −${p.chill} · 1 turn</span>`);
+  if (p.kindle > 0)
+    bits.push(`<span class="badge kindle" title="Next attack deals +${p.kindle} damage">◆ KINDLED +${p.kindle}</span>`);
+  return bits.join(' ');
 }
 
 export function energyOrbs(energy, cap) {

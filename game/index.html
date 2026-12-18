@@ -29,12 +29,12 @@
       radial-gradient(1.8px 1.8px at 84% 10%, #fff, transparent), radial-gradient(1.2px 1.2px at 66% 4%, #cdd8ff, transparent),
       radial-gradient(1.4px 1.4px at 44% 8%, #fff, transparent), radial-gradient(1.2px 1.2px at 94% 22%, #ffe9b0, transparent); }
   .row { display: flex; align-items: center; gap: 14px; position: relative; z-index: 2; }
-  .portrait { width: 84px; text-align: center; flex: none; }
+  .portrait { width: 98px; text-align: center; flex: none; }
   .portrait .frame { width: 76px; height: 76px; margin: 0 auto; border-radius: 50%; overflow: hidden;
     border: 3px solid #d9a84e; background: radial-gradient(circle at 50% 30%, #4a3670, #241845);
     box-shadow: 0 4px 14px rgba(0,0,0,.5), inset 0 0 0 3px #5e4318; }
   .cat-svg { width: 100%; height: 100%; }
-  .pname { font-size: 13px; letter-spacing: .04em; margin-top: 3px; color: #ffe9b0; text-shadow: 0 1px 3px #000; }
+  .pname { font-size: 13px; letter-spacing: .02em; margin-top: 3px; color: #ffe9b0; text-shadow: 0 1px 3px #000; white-space: nowrap; }
   .lifebar { position: relative; width: 210px; height: 24px; border-radius: 12px; overflow: hidden;
     background: #2a1c14; border: 2px solid #8a6a34; box-shadow: inset 0 2px 6px rgba(0,0,0,.7); }
   .lifefill { height: 100%; background: linear-gradient(90deg, #b8324a, #e8546e 60%, #ff8d7d); transition: width .5s; }
@@ -50,7 +50,9 @@
     font-style: italic; max-width: 300px; position: relative; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
   .bubble::before { content: ''; position: absolute; left: -8px; top: 50%; border: 5px solid transparent;
     border-right-color: #fff8ea; border-left: 0; margin-top: -5px; }
-  .deckinfo { margin-left: auto; text-align: right; font-size: 13px; color: #cbb8e8; line-height: 1.5; }
+  .deckinfo { margin-left: auto; margin-right: 52px; text-align: right; font-size: 13px; color: #e2d4f5;
+    line-height: 1.5; background: rgba(18,11,38,.72); border: 1px solid rgba(217,168,78,.45);
+    border-radius: 12px; padding: 5px 12px; text-shadow: 0 1px 3px #000; }
   .deckinfo b { color: #ffe9b0; font-size: 15px; }
   #table { flex: 1; position: relative; z-index: 1; margin: 4px 0; border-radius: 26px;
     background: radial-gradient(ellipse 70% 90% at 50% 45%, #2e7d6b 0%, #1f5c4e 55%, #14453a 100%);
@@ -87,7 +89,7 @@
     background: radial-gradient(circle at 50% 40%, #2c2150, #171130); border: 1px solid rgba(0,0,0,.35); }
   .card-art svg { height: 49px; width: 49px; }
   .card-suit { font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: #7a5c2e; text-align: center; }
-  .card-text { font-size: 12.5px; line-height: 1.28; text-align: center; margin-top: 3px; min-height: 32px; }
+  .card-text { font-size: 12px; line-height: 1.22; text-align: center; margin-top: 2px; min-height: 30px; }
   .pips { position: absolute; bottom: 6px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
   .pip { width: 8px; height: 8px; border-radius: 50%; background: #d8c9a8; border: 1px solid #a88d55; }
   .pip.on { background: var(--suit); border-color: rgba(0,0,0,.3); }
@@ -112,6 +114,37 @@
                        18% { opacity: 1; transform: translateY(0) scale(1.12); }
                        100% { transform: translateY(-58px) scale(1); opacity: 0; } }
   .shake { animation: shake .4s; } @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  /* Narrow windows: an 8-card hand must shrink instead of overflowing. */
+  @media (max-width: 1100px) {
+    .hand { gap: 7px; }
+    #player-hand .card { width: 104px; height: 146px; }
+    #player-hand .card-art { height: 40px; } #player-hand .card-art svg { height: 35px; width: 35px; }
+    #player-hand .card-name { font-size: 12px; }
+    #player-hand .card-text { font-size: 11.5px; line-height: 1.22; min-height: 28px; }
+    #foe-hand .card.small { width: 88px; height: 124px; }
+    .deckinfo { margin-right: 40px; }
+  }
+  @media (max-width: 860px) {
+    .hand { gap: 5px; }
+    #player-hand .card { width: 82px; height: 118px; padding: 5px 6px; }
+    #player-hand .card-art { height: 30px; } #player-hand .card-art svg { height: 26px; width: 26px; }
+    #player-hand .card-name { font-size: 10.5px; }
+    #player-hand .card-text { font-size: 10px; line-height: 1.18; min-height: 24px; }
+    #player-hand .cost { width: 20px; height: 20px; font-size: 13px; }
+    #foe-hand .card.small { width: 72px; height: 104px; }
+    .bubble { max-width: 200px; font-size: 12.5px; }
+    .deckinfo { margin-right: 34px; font-size: 11.5px; }
+    /* Player row must fit too: shrink portrait/lifebar/buttons and let the
+       combo hint wrap instead of pushing End Turn off-screen. */
+    #app { padding: 8px 10px 10px; }
+    .row { gap: 9px; }
+    .portrait { width: 78px; }
+    .portrait .frame { width: 64px; height: 64px; }
+    .lifebar { width: 170px; }
+    #combo { min-width: 0 !important; flex: 1 1 auto; font-size: 12.5px; }
+    #player-row .btn { padding: 7px 11px; font-size: 13px; white-space: nowrap; }
+    #player-row .btn.big { padding: 10px 18px; font-size: 16px; }
+  }
 </style>
 </head>
 <body>
@@ -120,10 +153,11 @@
   <div class="lanterns" id="lanterns"></div>
 
   <div class="row" id="foe-row">
-    <div class="portrait"><div class="frame" id="foe-cat"></div><div class="pname">Madame Miso</div></div>
+    <div class="portrait"><div class="frame" id="foe-cat"></div><div class="pname" id="foe-name">Madame Miso</div></div>
     <div>
       <div id="foe-life"></div>
       <div style="margin-top:5px" id="foe-energy"></div>
+      <div class="statusrow" id="foe-status"></div>
     </div>
     <div class="bubble" id="bubble">Care for another round?</div>
     <div class="deckinfo" id="foe-deck"></div>
@@ -134,7 +168,7 @@
     <div id="turnbanner">Round 1 · Your turn</div>
     <div id="played"></div>
     <div id="log"></div>
-    <div id="vs">First to empty the other's<br>♥ 30 life wins the tavern.</div>
+    <div id="vs">First to empty the other's life<br>wins the tavern tonight.</div>
   </div>
 
   <div class="hand" id="player-hand"></div>
@@ -143,15 +177,18 @@
     <div>
       <div id="player-life"></div>
       <div style="margin-top:5px" id="player-energy"></div>
+      <div class="statusrow" id="player-status"></div>
     </div>
     <div id="combo" style="font-size:14px;color:#ffd94d;min-width:170px"></div>
     <div style="margin-left:auto;display:flex;gap:10px;align-items:center">
+      <button id="swap" class="btn" title="Opening swap: redraw your whole hand, once (S)" style="display:none">⇄ Swap hand</button>
       <button id="mute" class="btn ghost" title="Toggle sound (M)">♪ Sound on</button>
       <button id="restart" class="btn ghost" title="New duel (R)">↻ New duel</button>
       <button id="endturn" class="btn big">End Turn ⏎</button>
     </div>
   </div>
   <div id="overlay"></div>
+  <div id="toast" role="status"></div>
 </div>
 <style>
   .btn { font-family: inherit; cursor: pointer; border-radius: 999px; border: 2px solid #d9a84e;
@@ -179,9 +216,55 @@
   .panel .showcase { display: flex; justify-content: center; gap: 12px; margin: 16px 0 6px; }
   .panel .showcase .card { transform: rotate(-3deg); } .panel .showcase .card:nth-child(2) { transform: translateY(-8px); }
   .panel .showcase .card:nth-child(3) { transform: rotate(3deg); }
-  .keys { font-size: 13.5px; color: #a995cc; margin-top: 12px; }
+  .keys { font-size: 13px; line-height: 2; color: #a995cc; margin-top: 10px; }
   .keys b { color: #ffe9b0; background: rgba(255,255,255,.09); border: 1px solid #6b5a8f;
     border-radius: 5px; padding: 1px 7px; font-family: inherit; }
+  .statusrow { margin-top: 4px; min-height: 20px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 11.5px; font-weight: bold; letter-spacing: .04em; border-radius: 999px;
+    padding: 2px 9px; border: 1.5px solid; text-shadow: 0 1px 2px rgba(0,0,0,.7); white-space: nowrap; }
+  .badge.burn { color: #ffd9b0; background: rgba(150,50,10,.85); border-color: #ff9d45;
+    box-shadow: 0 0 10px rgba(255,120,40,.55); }
+  .badge.chill { color: #d6e8ff; background: rgba(30,60,120,.88); border-color: #9db8ff;
+    box-shadow: 0 0 10px rgba(120,170,255,.5); }
+  .badge.kindle { color: #ffe9b0; background: rgba(110,70,10,.85); border-color: #ffd94d; }
+  #toast { position: absolute; left: 50%; top: 64px; transform: translateX(-50%) translateY(-16px);
+    z-index: 40; background: linear-gradient(180deg, #7a4a1e, #5e3800); color: #fff3c4;
+    border: 2px solid #ffd94d; border-radius: 999px; padding: 9px 22px; font-size: 16px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.55), 0 0 16px rgba(255,200,80,.5);
+    opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; white-space: nowrap; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .panel { max-height: 96vh; overflow-y: auto; }
+  .panel.title-panel { padding: 20px 36px 16px; max-width: 880px; }
+  .panel.title-panel h1 { font-size: 46px; }
+  .panel.title-panel p { font-size: 15px; margin: 6px auto; }
+  .opponents { display: flex; gap: 12px; justify-content: center; margin: 12px 0 4px; }
+  .opponent { width: 232px; cursor: pointer; text-align: center; border-radius: 16px; padding: 10px 10px 9px;
+    background: rgba(255,248,234,.06); border: 2.5px solid #6b5a8f; color: #f7ecd2; font-family: inherit;
+    transition: transform .15s, border-color .15s, background .15s; }
+  .opponent:hover { transform: translateY(-3px); border-color: #cbb8e8; }
+  .opponent.selected { border-color: #ffd94d; background: rgba(255,210,90,.14);
+    box-shadow: 0 0 18px rgba(255,200,80,.45), inset 0 0 0 1px #ffd94d; transform: translateY(-3px); }
+  .opponent .frame { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; overflow: hidden;
+    border: 3px solid #d9a84e; background: radial-gradient(circle at 50% 30%, #4a3670, #241845); }
+  .opponent .oname { font-size: 17px; font-weight: bold; color: #ffe9b0; margin-top: 5px; }
+  .opponent .odiff { font-size: 11.5px; letter-spacing: .22em; text-transform: uppercase; margin: 2px 0 4px; }
+  .opponent .odiff.easy { color: #8df0b0; } .opponent .odiff.normal { color: #ffd94d; }
+  .opponent .odiff.hard { color: #ff8d7d; }
+  .opponent .oblurb { font-size: 12.5px; line-height: 1.4; color: #d9cbef; min-height: 35px; }
+  .opponent .okey { font-size: 11px; color: #a995cc; margin-top: 4px; }
+  .record { font-size: 14.5px; color: #ffe9b0; margin-top: 8px; }
+  .record .ach { color: #cbb8e8; font-size: 13px; }
+  .achievements { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 8px 0 2px; }
+  .ach-chip { font-size: 12.5px; border-radius: 999px; padding: 3px 12px; border: 1.5px solid #6b5a8f;
+    color: #a995cc; background: rgba(255,255,255,.05); }
+  .ach-chip.got { color: #fff3c4; border-color: #ffd94d; background: rgba(255,210,90,.16); }
+  .ach-chip.new { box-shadow: 0 0 14px rgba(255,200,80,.7); }
+  .panel.gallery-panel { max-width: 1120px; width: 94vw; padding: 18px 26px; text-align: left; }
+  .panel.gallery-panel h1 { font-size: 34px; text-align: center; }
+  .gallery-scroll { max-height: 62vh; overflow-y: auto; padding: 4px 6px 10px; }
+  .gallery-suit { font-size: 18px; margin: 14px 0 8px; letter-spacing: .06em; }
+  .gallery-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+  .title-actions { display: flex; gap: 12px; justify-content: center; align-items: center; margin-top: 10px; }
 </style>
 <script type="module" src="./src/main.js"></script>
 </body>
